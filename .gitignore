@@ -1,0 +1,9 @@
+# Private notes for Claude Code, never published
+CLAUDE.local.md
+
+# Browser test output
+.playwright-mcp/
+
+# Operating system files
+.DS_Store
+Thumbs.db

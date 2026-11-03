@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Block Cropper</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23aebcff' d='M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1z'/%3E%3Cpath fill='%23777' d='M9 9h6v6H9z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main class="workspace">
+    <div class="stage" id="stage">
+      <canvas id="base" aria-hidden="true"></canvas>
+      <canvas id="overlay" tabindex="0" role="application"
+        aria-label="Crop selection. Arrow keys move it by 1 pixel, or 10 with Shift."></canvas>
+      <div class="empty" id="empty">
+        <p class="empty-title">Drop an image here</p>
+        <p class="empty-note">Or paste one, or choose a file. Images stay on your device.</p>
+        <button type="button" class="primary" data-open>Open image</button>
+      </div>
+    </div>
+    <div class="stage-bar">
+      <p class="hint" id="hint"></p>
+      <div class="view-controls" role="group" aria-label="Image view">
+        <button type="button" id="view-out" aria-label="Zoom the view out">−</button>
+        <output id="view-value">100%</output>
+        <button type="button" id="view-in" aria-label="Zoom the view in">+</button>
+        <button type="button" id="view-fit">Fit view</button>
+      </div>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="panel-scroll">
+      <header class="brand">
+        <h1>Block Cropper</h1>
+        <div class="brand-buttons">
+          <button type="button" id="start-over">Start over</button>
+          <button type="button" data-open>Open image</button>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden>
+      </header>
+
+      <section class="readout" aria-live="polite">
+        <p class="dimensions"><span id="out-w">1024</span><span class="times">×</span><span id="out-h">1024</span></p>
+        <dl>
+          <div><dt>Blocks</dt><dd id="r-blocks"></dd></div>
+          <div><dt>Megapixels</dt><dd id="r-mp"></dd></div>
+          <div><dt>Aspect</dt><dd id="r-aspect"></dd></div>
+        </dl>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2 id="block-label">Block size</h2>
+          <label class="toggle"><input type="checkbox" id="show-grid"> Show grid</label>
+        </div>
+        <div class="blocks" id="blocks" role="radiogroup" aria-labelledby="block-label"></div>
+      </section>
+
+      <section>
+        <h2 id="mode-label">Crop mode</h2>
+        <div class="segments" id="modes" role="radiogroup" aria-labelledby="mode-label">
+          <button type="button" role="radio" data-mode="free">Free</button>
+          <button type="button" role="radio" data-mode="aspect">Keep aspect</button>
+          <button type="button" role="radio" data-mode="area">Keep area</button>
+        </div>
+
+        <div class="mode-body" id="free-controls">
+          <div class="stepper">
+            <label for="w-input">Width</label>
+            <button type="button" id="w-minus" aria-label="Remove a block from the width">−</button>
+            <input id="w-input" type="number" min="8" max="8192">
+            <button type="button" id="w-plus" aria-label="Add a block to the width">+</button>
+          </div>
+          <div class="stepper">
+            <label for="h-input">Height</label>
+            <button type="button" id="h-minus" aria-label="Remove a block from the height">−</button>
+            <input id="h-input" type="number" min="8" max="8192">
+            <button type="button" id="h-plus" aria-label="Add a block to the height">+</button>
+          </div>
+        </div>
+
+        <div class="mode-body" id="ratio-controls">
+          <div class="field-head">
+            <label for="ratio-a">Aspect ratio</label>
+            <span class="ratio-inputs">
+              <input id="ratio-a" type="number" min="1" step="any" aria-label="Ratio width">
+              <span>:</span>
+              <input id="ratio-b" type="number" min="1" step="any" aria-label="Ratio height">
+            </span>
+          </div>
+          <div class="chips" id="ratio-chips"></div>
+          <div id="bucket-row" class="range-row">
+            <label for="bucket">Sizes at this area</label>
+            <input id="bucket" type="range" min="0" step="1">
+            <p class="range-ends"><span>Taller</span><span id="bucket-count"></span><span>Wider</span></p>
+          </div>
+        </div>
+
+        <div class="mode-body" id="area-controls">
+          <div class="field-head">
+            <label for="mp-input">Target megapixels</label>
+            <input id="mp-input" type="number" min="0.01" max="67" step="0.01">
+          </div>
+          <input id="mp-slider" type="range" min="0" max="1000" aria-label="Target megapixels">
+          <div class="chips" id="mp-chips"></div>
+        </div>
+
+        <button type="button" class="swap" id="swap">Swap width and height</button>
+      </section>
+
+      <section>
+        <h2>Framing</h2>
+        <div class="origin">
+          <label>X <input id="x-input" type="number" step="1"></label>
+          <label>Y <input id="y-input" type="number" step="1"></label>
+          <button type="button" id="center">Center</button>
+        </div>
+        <div class="scale-head">
+          <label for="zoom">Scale</label>
+          <output id="zoom-value"></output>
+        </div>
+        <input id="zoom" type="range" min="0" max="1000">
+        <div class="scale-buttons">
+          <button type="button" id="fit">Fit crop to image</button>
+          <button type="button" id="exact" aria-pressed="false">1:1 exact pixels</button>
+        </div>
+        <p class="scale-state" id="scale-state"></p>
+        <p class="source-note" id="source-note"></p>
+        <div class="options">
+          <label class="toggle"><input type="checkbox" id="snap-edges"> Snap to image edges</label>
+          <label class="toggle"><input type="checkbox" id="allow-outside"> Crop past image edges</label>
+          <div class="outside-options" id="outside-options" hidden>
+            <div class="background-row">
+              <label>Background <input type="color" id="background" value="#000000"></label>
+              <label class="toggle"><input type="checkbox" id="transparent"> Transparent</label>
+            </div>
+            <p class="jpeg-note" id="jpeg-note" hidden>JPEG can't be transparent, so padding uses this color.</p>
+            <button type="button" id="show-whole">Fit whole image in crop</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="preview-section" hidden>
+        <h2>Output preview</h2>
+        <div class="preview-box"><canvas id="preview"></canvas></div>
+      </section>
+
+      <section class="storage">
+        <h2>Saved data</h2>
+        <p id="storage-note"></p>
+        <p class="storage-detail">Saved so a refresh doesn't lose your work. It stays in this browser.</p>
+        <button type="button" id="clear-data">Clear all saved data</button>
+      </section>
+    </div>
+
+    <footer class="export">
+      <div class="format-row">
+        <label>Format
+          <select id="format">
+            <option value="image/png">PNG</option>
+            <option value="image/jpeg">JPEG</option>
+            <option value="image/webp">WebP (lossless)</option>
+          </select>
+        </label>
+      </div>
+      <div class="export-buttons">
+        <button type="button" class="primary" id="download" disabled>Download</button>
+        <button type="button" id="copy" disabled>Copy</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </footer>
+  </aside>
+</body>
+</html>
