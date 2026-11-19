@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createCrop, describeAspect, exactLimits, fitInside, imageIsTooLarge, isExact, isLosslessWebp,
+  BLOCK_SIZES, MAX_SIDE, SIZE_PRESETS, nearestPresetSize, findSizePreset, presetSizeForEdge, createCrop, describeAspect, exactLimits, fitInside, imageIsTooLarge, isExact, isLosslessWebp,
   moveTo, pickImagesToDelete, nearestAspectSize,
   nearestSizeIndex, normalize, outputImageRect, resizeEdgeFree, scaleFromCorner, selectionSize,
   setExact, setOutput, setOutputHoldFraming, setZoom, showWholeImage, sizesForArea, snapPosition,
@@ -386,4 +386,67 @@ test('turning past-edge crops off still forces the selection to fit', () => {
   const off = normalize({ ...low, allowOutside: false });
   assert.equal(off.zoom, 4.096);
   assertInsideImage(off);
+});
+
+test('size presets are whole blocks at the preset block size, with unique ids and sizes', () => {
+  assert.equal(new Set(SIZE_PRESETS.map((p) => p.id)).size, SIZE_PRESETS.length);
+  for (const preset of SIZE_PRESETS) {
+    assert.ok(BLOCK_SIZES.includes(preset.block), preset.id);
+    assert.ok(preset.note && preset.name, preset.id);
+    const seen = new Set();
+    for (const { ratio, w, h } of preset.sizes) {
+      assert.equal(w % preset.block, 0, `${preset.id} ${w}`);
+      assert.equal(h % preset.block, 0, `${preset.id} ${h}`);
+      assert.ok(w <= MAX_SIDE && h <= MAX_SIDE);
+      const [p, q] = ratio.split(':').map(Number);
+      // Ratios are the usual names for the shapes, so they only have to be close.
+      assert.ok(Math.abs(Math.log(w / h / (p / q))) < 0.03, `${preset.id} ${ratio} ${w}x${h}`);
+      assert.ok(!seen.has(`${w}x${h}`));
+      seen.add(`${w}x${h}`);
+    }
+  }
+});
+
+test('Qwen Image 2.1 sizes match its README', () => {
+  const sizes = findSizePreset('qwen-image-2.1').sizes.map((s) => `${s.ratio} ${s.w}x${s.h}`);
+  assert.deepEqual(sizes, [
+    '1:1 2048x2048', '4:3 2400x1792', '3:4 1792x2400', '3:2 2528x1696',
+    '2:3 1696x2528', '16:9 2752x1536', '9:16 1536x2752',
+  ]);
+});
+
+test('MiniMax H3 sizes keep a 768 short edge within its pixel cap', () => {
+  for (const { w, h } of findSizePreset('minimax-h3-768p').sizes) {
+    assert.ok(w * h <= 1032192, `${w}x${h}`);
+    assert.ok(Math.min(w, h) <= 768);
+  }
+  assert.ok(findSizePreset('minimax-h3-768p').sizes.some((s) => s.w === 1344 && s.h === 768));
+  assert.equal(findSizePreset('nope'), null);
+});
+
+test('preset edge drags pick the nearest size without flipping orientation', () => {
+  const { sizes } = findSizePreset('qwen-image-2.1');
+  const wide = { w: 2400, h: 1792 };
+  assert.deepEqual(presetSizeForEdge(sizes, wide, true, 2700), sizes[5]); // 16:9
+  // A short width would suit 3:4, but that's portrait, so the landscape crop stays landscape.
+  assert.deepEqual(presetSizeForEdge(sizes, wide, true, 1700), sizes[0]); // 1:1
+  // A square can go either way.
+  assert.deepEqual(presetSizeForEdge(sizes, sizes[0], true, 1700), sizes[4]); // 2:3
+  assert.deepEqual(presetSizeForEdge(sizes, sizes[0], false, 2700), sizes[6]); // 9:16
+});
+
+test('standard video sizes are exact 16:9 frames on 8 px blocks', () => {
+  const video = findSizePreset('video');
+  assert.equal(video.block, 8);
+  for (const { w, h } of video.sizes) assert.equal(Math.max(w, h) * 9, Math.min(w, h) * 16);
+  assert.ok(video.sizes.some((s) => s.w === 1920 && s.h === 1080));
+});
+
+test('the nearest preset size matches shape first, then area', () => {
+  const { sizes } = findSizePreset('video');
+  assert.deepEqual(nearestPresetSize(sizes, 16 / 9, 1920 * 1080), { ratio: '16:9', label: '1080p', w: 1920, h: 1080 });
+  assert.equal(nearestPresetSize(sizes, 9 / 16, 3e6).w, 1440);
+  // A wide shape still beats a closer area.
+  const qwen = findSizePreset('qwen-image-2.1').sizes;
+  assert.equal(nearestPresetSize(qwen, 16 / 9, 1e6).w, 2752);
 });

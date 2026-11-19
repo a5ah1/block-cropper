@@ -53,19 +53,23 @@
       </section>
 
       <section>
-        <div class="section-head">
-          <h2 id="block-label">Block size</h2>
+        <div class="control-row">
+          <h2><label for="block-select">Block size</label></h2>
+          <select id="block-select"></select>
           <label class="toggle"><input type="checkbox" id="show-grid"> Show grid</label>
         </div>
-        <div class="blocks" id="blocks" role="radiogroup" aria-labelledby="block-label"></div>
+        <p class="block-note" id="block-note" hidden></p>
       </section>
 
       <section>
-        <h2 id="mode-label">Crop mode</h2>
-        <div class="segments" id="modes" role="radiogroup" aria-labelledby="mode-label">
-          <button type="button" role="radio" data-mode="free">Free</button>
-          <button type="button" role="radio" data-mode="aspect">Keep aspect</button>
-          <button type="button" role="radio" data-mode="area">Keep area</button>
+        <div class="control-row">
+          <h2><label for="mode-select">Crop mode</label></h2>
+          <select id="mode-select">
+            <option value="free">Free</option>
+            <option value="aspect">Keep aspect</option>
+            <option value="area">Keep area</option>
+            <option value="preset">Preset</option>
+          </select>
         </div>
 
         <div class="mode-body" id="free-controls">
@@ -107,6 +111,15 @@
           </div>
           <input id="mp-slider" type="range" min="0" max="1000" aria-label="Target megapixels">
           <div class="chips" id="mp-chips"></div>
+        </div>
+
+        <div class="mode-body" id="preset-controls">
+          <div class="field-head">
+            <label for="preset-select">Sizes for</label>
+            <select id="preset-select"></select>
+          </div>
+          <div class="chips" id="preset-chips"></div>
+          <p class="preset-note" id="preset-note"></p>
         </div>
 
         <button type="button" class="swap" id="swap">Swap width and height</button>

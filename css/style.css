@@ -183,53 +183,18 @@ input[type="range"] { width: 100%; margin: 6px 0; accent-color: var(--accent); d
 
 :is(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* Block sizes: each square is drawn to a relative scale, so the choice reads as coarse or fine. */
+/* Block size and crop mode */
 
-.blocks {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-}
+.control-row { display: flex; align-items: center; gap: 8px; }
+.control-row h2 { margin: 0; flex: 0 0 72px; }
+.control-row label { cursor: pointer; }
+.control-row .toggle { margin-left: auto; }
+.block-note { margin-top: 6px; font-size: 12px; color: var(--muted); }
 
-.blocks button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  height: 66px;
-  padding: 6px 2px;
-  font-variant-numeric: tabular-nums;
-}
-
-.blocks i {
-  display: block;
-  background: var(--muted);
-  width: var(--size);
-  height: var(--size);
-}
-
-.blocks button[aria-checked="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.blocks button[aria-checked="true"] i { background: var(--accent); }
-
-.section-head { display: flex; align-items: baseline; justify-content: space-between; }
-.section-head h2 { margin-bottom: 10px; }
 .toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .toggle input { margin: 0; accent-color: var(--accent); }
 
-/* Modes */
-
-.segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
-.segments button { border-radius: 0; margin-left: -1px; padding: 6px 2px; white-space: nowrap; }
-.segments button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
-.segments button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-.segments button[aria-checked="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-  position: relative;
-}
+/* Mode controls */
 
 .mode-body { margin-top: 12px; display: grid; gap: 8px; }
 
@@ -248,6 +213,8 @@ input[type="range"] { width: 100%; margin: 6px 0; accent-color: var(--accent); d
 .chips button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 .range-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.preset-note { font-size: 12px; color: var(--muted); }
 
 .swap { margin-top: 10px; width: 100%; }
 

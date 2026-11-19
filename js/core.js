@@ -338,6 +338,94 @@ export function nearestSizeIndex(sizes, ratio) {
   return best;
 }
 
+/**
+ * Lists of sizes for particular models and formats. Each size is a whole number of the preset's
+ * blocks. `ratio` is the shape's usual name, which isn't always exact (1344x768 is 7:4), and an
+ * optional `label` replaces it on the button. `note` says where the list comes from, so derived
+ * sizes aren't mistaken for official ones.
+ */
+export const SIZE_PRESETS = [
+  {
+    id: 'qwen-image-2.1',
+    name: 'Qwen Image 2.1',
+    block: 32,
+    note: 'Recommended sizes from the Qwen-Image-2.1 README.',
+    sizes: [
+      { ratio: '1:1', w: 2048, h: 2048 },
+      { ratio: '4:3', w: 2400, h: 1792 },
+      { ratio: '3:4', w: 1792, h: 2400 },
+      { ratio: '3:2', w: 2528, h: 1696 },
+      { ratio: '2:3', w: 1696, h: 2528 },
+      { ratio: '16:9', w: 2752, h: 1536 },
+      { ratio: '9:16', w: 1536, h: 2752 },
+    ],
+  },
+  {
+    id: 'minimax-h3-768p',
+    name: 'MiniMax H3 (768p)',
+    block: 32,
+    note: '1344 × 768 is the trained size. The rest follow the model’s stated rules: a 768 short '
+      + 'edge, multiples of 32 and at most 1,032,192 pixels, which 21:9 has to shrink to fit. They '
+      + 'match the best quality sizes in Runpod’s H3 templates.',
+    sizes: [
+      { ratio: '1:1', w: 768, h: 768 },
+      { ratio: '4:3', w: 1024, h: 768 },
+      { ratio: '3:4', w: 768, h: 1024 },
+      { ratio: '3:2', w: 1152, h: 768 },
+      { ratio: '2:3', w: 768, h: 1152 },
+      { ratio: '16:9', w: 1344, h: 768 },
+      { ratio: '9:16', w: 768, h: 1344 },
+      { ratio: '21:9', w: 1536, h: 672 },
+    ],
+  },
+  {
+    id: 'video',
+    name: 'Standard video',
+    block: 8,
+    note: 'Standard 16:9 video frames, landscape and portrait. 1080 isn’t a multiple of 16, so these '
+      + 'use 8 px blocks.',
+    sizes: [
+      { ratio: '16:9', label: '720p', w: 1280, h: 720 },
+      { ratio: '16:9', label: '1080p', w: 1920, h: 1080 },
+      { ratio: '16:9', label: '1440p', w: 2560, h: 1440 },
+      { ratio: '16:9', label: '4K', w: 3840, h: 2160 },
+      { ratio: '9:16', label: '720p', w: 720, h: 1280 },
+      { ratio: '9:16', label: '1080p', w: 1080, h: 1920 },
+      { ratio: '9:16', label: '1440p', w: 1440, h: 2560 },
+      { ratio: '9:16', label: '4K', w: 2160, h: 3840 },
+    ],
+  },
+];
+
+export const findSizePreset = (id) => SIZE_PRESETS.find((p) => p.id === id) ?? null;
+
+/**
+ * The preset size nearest a shape and area. Shape comes first; among sizes of about the best
+ * shape (such as all the 16:9 video sizes), the one closest in area wins.
+ */
+export function nearestPresetSize(sizes, ratio, area) {
+  const shapeError = (s) => Math.abs(Math.log(s.w / s.h / ratio));
+  const best = Math.min(...sizes.map(shapeError));
+  const close = sizes.filter((s) => shapeError(s) <= best + 0.01);
+  return close.reduce((a, b) => (
+    Math.abs(Math.log((b.w * b.h) / area)) < Math.abs(Math.log((a.w * a.h) / area)) ? b : a
+  ));
+}
+
+/**
+ * Preset mode: the size an edge drag is asking for. Only sizes of the same orientation as the
+ * starting size are considered, so dragging a landscape crop's edge doesn't flip it to portrait.
+ */
+export function presetSizeForEdge(sizes, start, horizontal, length) {
+  const orientation = (s) => Math.sign(s.w - s.h);
+  const current = orientation(start);
+  const pool = sizes.filter((s) => orientation(s) === current || orientation(s) === 0 || current === 0);
+  return (pool.length ? pool : sizes).reduce((best, s) => {
+    const distance = (o) => Math.abs((horizontal ? o.w : o.h) - length);
+    return distance(s) < distance(best) ? s : best;
+  });
+}
+
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
 /** A readable ratio such as "7:4" or "1.78:1", plus a nearby common ratio when there is one. */

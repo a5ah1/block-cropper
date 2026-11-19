@@ -1,5 +1,5 @@
 import {
-  BLOCK_SIZES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_SAVED_BYTES, MAX_SIDE, center, createCrop,
+  BLOCK_SIZES, MAX_IMAGE_PIXELS, SIZE_PRESETS, findSizePreset, nearestPresetSize, presetSizeForEdge, MAX_IMAGE_SIDE, MAX_SAVED_BYTES, MAX_SIDE, center, createCrop,
   describeAspect, edgeAnchor, edgeDragLength, exactLimits, fitInside, imageIsTooLarge, isExact, maxZoom, minZoom, moveTo, nearestAspectSize, nearestSizeIndex,
   isLosslessWebp, normalize, outputImageRect, resizeEdgeFree, scaleFromCorner, selectionSize, setExact, setOutput,
   setOutputHoldFraming, setZoom, showWholeImage, sizesForArea, snapPosition, snapToBlock,
@@ -15,13 +15,13 @@ const RATIOS = [[1, 1], [5, 4], [4, 3], [3, 2], [16, 9], [21, 9]];
 const MP_PRESETS = [0.25, 0.5, 1, 1.5, 2, 4];
 const MP_MIN = 0.05;
 const MP_MAX = 16;
-const BLOCK_SWATCH = { 8: 5, 16: 9, 32: 14, 64: 20, 128: 28 };
 
 const HINT_COMMON = 'Drag a corner or scroll to rescale. Hold Shift while moving the crop to keep it straight. Ctrl+scroll zooms the view and Space+drag pans it. Arrow keys move the crop by 1 pixel, or 10 with Shift.';
 const HINTS = {
   free: `Drag an edge to add or remove blocks. ${HINT_COMMON}`,
   aspect: `Drag an edge to change size at this aspect ratio. ${HINT_COMMON}`,
   area: `Drag an edge to trade width for height at about the same area. ${HINT_COMMON}`,
+  preset: `Drag an edge to step through the preset’s sizes. ${HINT_COMMON}`,
 };
 const SNAP_REACH = 10; // Screen pixels within which the crop snaps to an image edge.
 const VIEW_STEP = 1.5;
@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = {
   mode: 'free',
   ratio: 1,
   targetArea: 1024 * 1024,
+  preset: SIZE_PRESETS[0].id,
   background: '#000000',
   showGrid: false,
   snap: false,
@@ -54,6 +55,7 @@ const state = {
   mode: 'free',
   ratio: 1,
   targetArea: 1024 * 1024,
+  preset: SIZE_PRESETS[0].id,
   view: { ox: 0, oy: 0, k: 1 },
   viewCenter: { x: 0, y: 0 },
   viewAuto: true,
@@ -90,7 +92,31 @@ function applySizeForArea() {
 
 function applyTarget() {
   if (state.mode === 'aspect') applySizeForRatio();
+  else if (state.mode === 'preset') applyPresetSize();
   else applySizeForArea();
+}
+
+const currentPreset = () => findSizePreset(state.preset) ?? SIZE_PRESETS[0];
+
+/** Sets a preset size, keeping the framing. */
+function setPresetSize(size) {
+  state.ratio = size.w / size.h;
+  state.targetArea = size.w * size.h;
+  state.crop = setOutputHoldFraming(state.crop, size.w, size.h);
+}
+
+/** Picks the preset size nearest the current shape, using the preset's block size. */
+function applyPresetSize() {
+  const preset = currentPreset();
+  state.block = preset.block;
+  setPresetSize(nearestPresetSize(preset.sizes, state.ratio, state.targetArea));
+}
+
+function setPreset(id) {
+  if (!findSizePreset(id)) return;
+  state.preset = id;
+  applyPresetSize();
+  render();
 }
 
 function setRatio(ratio) {
@@ -131,6 +157,7 @@ function setMode(mode) {
   const { outW, outH } = state.crop;
   state.ratio = outW / outH;
   state.targetArea = outW * outH;
+  if (mode === 'preset') applyPresetSize();
   render();
 }
 
@@ -141,6 +168,12 @@ function setFreeSize(w, h) {
 
 function swapSides() {
   const { outW, outH } = state.crop;
+  if (state.mode === 'preset') {
+    // Not every model lists the swapped size (MiniMax H3 has 21:9 but no 9:21), so take the nearest.
+    setPresetSize(nearestPresetSize(currentPreset().sizes, outH / outW, outW * outH));
+    render();
+    return;
+  }
   state.ratio = outH / outW;
   state.crop = setOutputHoldFraming(state.crop, outH, outW);
   render();
@@ -165,6 +198,10 @@ function snapToExact() {
     } else if (state.mode === 'area') {
       const sizes = sizesForArea(Math.min(state.targetArea, maxW * maxH), state.block, maxW, maxH);
       ({ w, h } = sizes[nearestSizeIndex(sizes, state.ratio)]);
+    } else if (state.mode === 'preset') {
+      // Shrinking would leave the preset's list, so say so rather than pick an unlisted size.
+      setStatus(`This image is too small for ${w} × ${h} at exact pixels. Pick a smaller size, or turn on Crop past image edges.`, true);
+      return;
     } else {
       w = Math.min(w, maxW);
       h = Math.min(h, maxH);
@@ -566,16 +603,18 @@ function renderPanel() {
     ? `${aspect.label} <small>near ${aspect.near}</small>`
     : aspect.label;
 
-  for (const el of $('blocks').children) {
-    el.setAttribute('aria-checked', String(Number(el.dataset.block) === block));
-  }
-  for (const el of $('modes').children) {
-    el.setAttribute('aria-checked', String(el.dataset.mode === mode));
-  }
+  const blockSelect = $('block-select');
+  blockSelect.value = String(block);
+  // Preset sizes are only whole blocks at the preset's own block size.
+  blockSelect.disabled = mode === 'preset';
+  $('block-note').hidden = mode !== 'preset';
+  $('block-note').textContent = `Set to ${block} px to fit the ${currentPreset().name} sizes.`;
+  $('mode-select').value = mode;
 
   $('free-controls').hidden = mode !== 'free';
-  $('ratio-controls').hidden = mode === 'free';
-  $('area-controls').hidden = mode === 'free';
+  $('ratio-controls').hidden = mode === 'free' || mode === 'preset';
+  $('area-controls').hidden = mode === 'free' || mode === 'preset';
+  $('preset-controls').hidden = mode !== 'preset';
   $('bucket-row').hidden = mode !== 'area';
   $('hint').textContent = hasImage ? HINTS[mode] : '';
 
@@ -584,7 +623,13 @@ function renderPanel() {
   $('w-input').step = block;
   $('h-input').step = block;
 
-  if (mode !== 'free') {
+  if (mode === 'preset') {
+    const preset = currentPreset();
+    if ($('preset-select').value !== preset.id) $('preset-select').value = preset.id;
+    if ($('preset-chips').dataset.preset !== preset.id) buildPresetChips(preset);
+    syncPressed($('preset-chips'), (el) => Number(el.dataset.w) === c.outW && Number(el.dataset.h) === c.outH);
+    $('preset-note').textContent = preset.note;
+  } else if (mode !== 'free') {
     const a = document.activeElement;
     if (a !== $('ratio-a') && a !== $('ratio-b')) {
       const r = state.ratio;
@@ -693,6 +738,12 @@ function dragEdge(drag, point) {
     const { w, h } = nearestAspectSize(state.ratio, area, block, limitW, limitH);
     state.targetArea = w * h;
     return setOutput(start, w, h, edgeAnchor(hit));
+  }
+  if (mode === 'preset') {
+    const pick = presetSizeForEdge(currentPreset().sizes, start, horizontal, length);
+    state.ratio = pick.w / pick.h;
+    state.targetArea = pick.w * pick.h;
+    return setOutput(start, pick.w, pick.h, edgeAnchor(hit));
   }
   // Keep area: the dragged side picks the size, and the other side moves to compensate.
   const sizes = sizesForArea(state.targetArea, block);
@@ -960,6 +1011,7 @@ function sessionSnapshot() {
     mode: state.mode,
     ratio: state.ratio,
     targetArea: state.targetArea,
+    preset: state.preset,
     background: state.background,
     showGrid: $('show-grid').checked,
     snap: $('snap-edges').checked,
@@ -992,6 +1044,7 @@ function applySettings(settings) {
   state.mode = settings.mode;
   state.ratio = settings.ratio;
   state.targetArea = settings.targetArea;
+  state.preset = findSizePreset(settings.preset) ? settings.preset : SIZE_PRESETS[0].id;
   state.background = settings.background;
   $('background').value = settings.background;
   $('show-grid').checked = settings.showGrid;
@@ -1005,7 +1058,7 @@ function applySettings(settings) {
 
 function isUsableSession(saved) {
   const crop = saved?.crop;
-  return Boolean(crop) && BLOCK_SIZES.includes(saved.block) && ['free', 'aspect', 'area'].includes(saved.mode)
+  return Boolean(crop) && BLOCK_SIZES.includes(saved.block) && ['free', 'aspect', 'area', 'preset'].includes(saved.mode)
     && [crop.imgW, crop.imgH, crop.outW, crop.outH, crop.zoom, crop.x, crop.y].every(Number.isFinite)
     && saved.ratio > 0 && saved.targetArea > 0;
 }
@@ -1298,15 +1351,20 @@ $('snap-edges').addEventListener('change', render);
 
 function buildControls() {
   for (const size of BLOCK_SIZES) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('role', 'radio');
-    button.dataset.block = size;
-    button.innerHTML = `<i style="--size:${BLOCK_SWATCH[size]}px"></i>${size}`;
-    button.setAttribute('aria-label', `${size} pixels`);
-    button.addEventListener('click', () => setBlock(size));
-    $('blocks').append(button);
+    const option = document.createElement('option');
+    option.value = size;
+    option.textContent = `${size} px`;
+    $('block-select').append(option);
   }
+  $('block-select').addEventListener('change', (event) => setBlock(Number(event.target.value)));
+
+  for (const preset of SIZE_PRESETS) {
+    const option = document.createElement('option');
+    option.value = preset.id;
+    option.textContent = preset.name;
+    $('preset-select').append(option);
+  }
+  $('preset-select').addEventListener('change', (event) => setPreset(event.target.value));
   for (const [p, q] of RATIOS) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -1340,10 +1398,22 @@ function buildControls() {
   $('mp-chips').prepend(megapixel);
 }
 
-$('modes').addEventListener('click', (event) => {
-  const mode = event.target.dataset?.mode;
-  if (mode) setMode(mode);
-});
+function buildPresetChips(preset) {
+  const chips = $('preset-chips');
+  chips.replaceChildren();
+  chips.dataset.preset = preset.id;
+  for (const size of preset.sizes) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${size.label ?? size.ratio} · ${size.w}×${size.h}`;
+    button.dataset.w = size.w;
+    button.dataset.h = size.h;
+    button.addEventListener('click', () => { setPresetSize(size); render(); });
+    chips.append(button);
+  }
+}
+
+$('mode-select').addEventListener('change', (event) => setMode(event.target.value));
 
 const stepSize = (dw, dh) => setFreeSize(state.crop.outW + dw * state.block, state.crop.outH + dh * state.block);
 $('w-minus').addEventListener('click', () => stepSize(-1, 0));
