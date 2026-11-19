@@ -415,14 +415,19 @@ export function nearestPresetSize(sizes, ratio, area) {
 /**
  * Preset mode: the size an edge drag is asking for. Only sizes of the same orientation as the
  * starting size are considered, so dragging a landscape crop's edge doesn't flip it to portrait.
+ * Sizes often share a side (most MiniMax H3 sizes are 768 high), so among sizes equally close on
+ * the dragged side, the one that changes the other side least wins, and that's the start size if
+ * it's in the running.
  */
 export function presetSizeForEdge(sizes, start, horizontal, length) {
   const orientation = (s) => Math.sign(s.w - s.h);
   const current = orientation(start);
   const pool = sizes.filter((s) => orientation(s) === current || orientation(s) === 0 || current === 0);
+  const dragged = (o) => Math.abs((horizontal ? o.w : o.h) - length);
+  const other = (o) => (horizontal ? Math.abs(o.h - start.h) : Math.abs(o.w - start.w));
   return (pool.length ? pool : sizes).reduce((best, s) => {
-    const distance = (o) => Math.abs((horizontal ? o.w : o.h) - length);
-    return distance(s) < distance(best) ? s : best;
+    const d = dragged(s) - dragged(best);
+    return d < 0 || (d === 0 && other(s) < other(best)) ? s : best;
   });
 }
 

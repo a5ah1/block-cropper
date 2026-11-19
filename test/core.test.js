@@ -450,3 +450,18 @@ test('the nearest preset size matches shape first, then area', () => {
   const qwen = findSizePreset('qwen-image-2.1').sizes;
   assert.equal(nearestPresetSize(qwen, 16 / 9, 1e6).w, 2752);
 });
+
+test('preset edge drags keep the other side when sizes share the dragged side', () => {
+  const { sizes } = findSizePreset('minimax-h3-768p');
+  const size = (w, h) => sizes.find((s) => s.w === w && s.h === h);
+  // Most H3 sizes are 768 on the short side, so a small drag on it must not jump to 768x768.
+  for (const length of [740, 768, 800]) {
+    assert.equal(presetSizeForEdge(sizes, size(1344, 768), false, length), size(1344, 768));
+    assert.equal(presetSizeForEdge(sizes, size(768, 1344), true, length), size(768, 1344));
+    assert.equal(presetSizeForEdge(sizes, size(1024, 768), false, length), size(1024, 768));
+  }
+  // Dragging far enough still reaches the size with a different short side.
+  assert.equal(presetSizeForEdge(sizes, size(1344, 768), false, 672), size(1536, 672));
+  // The dragged side still decides first.
+  assert.equal(presetSizeForEdge(sizes, size(1344, 768), true, 1100), size(1152, 768));
+});
