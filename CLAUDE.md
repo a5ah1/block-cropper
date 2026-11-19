@@ -33,5 +33,8 @@ A browser-only image crop tool for AI work. Output sizes are always whole multip
 - Snap to image edges and crop past image edges are off by default, and so is the grid.
 - Saved images are capped at 3, at 50 MB each, and removed after a day. Keep the README's description
   of this accurate.
+- Every preset in `SIZE_PRESETS` uses a block size that all its sizes are whole multiples of, and its
+  `note` says where the sizes come from. Sizes worked out from a model's rules are labelled as
+  derived, not presented as official. Keep the README's preset table in step.
 
 Private, machine-specific notes belong in `CLAUDE.local.md`, which is ignored by git.
