@@ -1,13 +1,9 @@
 import {
-  BLOCK_SIZES, MAX_IMAGE_PIXELS, SIZE_PRESETS, findSizePreset, nearestPresetSize, presetSizeForEdge, MAX_IMAGE_SIDE, MAX_SAVED_BYTES, MAX_SIDE, center, createCrop,
+  BLOCK_SIZES, MAX_IMAGE_PIXELS, SIZE_PRESETS, findSizePreset, nearestPresetSize, presetSizeForEdge, MAX_IMAGE_SIDE, MAX_SIDE, center, createCrop,
   describeAspect, edgeAnchor, edgeDragLength, exactLimits, fitInside, imageIsTooLarge, isExact, maxZoom, minZoom, moveTo, nearestAspectSize, nearestSizeIndex,
   isLosslessWebp, normalize, outputImageRect, resizeEdgeFree, scaleFromCorner, selectionSize, setExact, setOutput,
   setOutputHoldFraming, setZoom, showWholeImage, sizesForArea, snapPosition, snapToBlock,
 } from './core.js';
-import {
-  answerImageUseQueries, clearSession, deleteAllImages, deleteImage, imageInUseElsewhere, listImages,
-  loadImage, newImageId, pruneImages, readSession, saveImage, writeSession,
-} from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,10 +42,6 @@ const DEFAULT_SETTINGS = {
 const state = {
   bitmap: null,
   name: 'image',
-  imageId: null,
-  restoring: true,
-  // The crop from before a refresh, reapplied if its image is opened again and wasn't saved.
-  pendingCrop: null,
   crop: createCrop(1024, 1024, 1024, 1024),
   block: 32,
   mode: 'free',
@@ -694,7 +686,7 @@ function renderPanel() {
   for (const id of ['x-input', 'y-input', 'center', 'zoom', 'fit', 'exact']) $(id).disabled = !hasImage;
   $('download').disabled = !hasImage || state.busy;
   $('copy').disabled = !hasImage || state.busy;
-  $('empty').hidden = hasImage || state.restoring;
+  $('empty').hidden = hasImage;
 
 }
 
@@ -704,7 +696,6 @@ function render() {
   frame = requestAnimationFrame(() => {
     frame = 0;
     syncAutoView();
-    saveSessionSoon();
     renderPanel();
     drawOverlay();
     drawPreview();
@@ -918,43 +909,6 @@ function showImage(bitmap, name) {
   render();
 }
 
-// Storage changes run one at a time, so a slow save can't finish after whatever replaced it.
-let storageQueue = Promise.resolve();
-function queueStorage(work) {
-  const run = storageQueue.then(work);
-  storageQueue = run.catch(() => {});
-  return run;
-}
-
-async function releaseImage(id) {
-  if (id && !(await imageInUseElsewhere(id))) await deleteImage(id);
-}
-
-/** Saves a newly opened image for refreshes, in place of the tab's previous one. Returns a note, if any. */
-function saveOpenedImage(file, previousId, token) {
-  return queueStorage(async () => {
-    let note = '';
-    try {
-      if (file.size > MAX_SAVED_BYTES) {
-        note = 'This image is over 50 MB, so it will need opening again after a refresh.';
-      } else if (token === loadToken) {
-        const id = newImageId();
-        await saveImage(id, file);
-        // If another image was opened during the save, this one is no longer wanted.
-        if (token === loadToken) state.imageId = id;
-        else await deleteImage(id);
-      }
-      await releaseImage(previousId);
-      await pruneImages(state.imageId);
-    } catch {
-      note = "This browser couldn't save the image, so it will need opening again after a refresh.";
-    }
-    if (token === loadToken) saveSessionNow();
-    refreshStorageNote();
-    return note;
-  });
-}
-
 async function loadFile(file) {
   if (!file) return;
   const token = ++loadToken;
@@ -985,58 +939,13 @@ async function loadFile(file) {
   }
 
   const { outW, outH, allowOutside } = state.crop;
-  const pending = state.pendingCrop;
-  const resumes = pending && pending.imgW === bitmap.width && pending.imgH === bitmap.height
-    && pending.outW === outW && pending.outH === outH;
-  state.crop = resumes
-    ? normalize({ ...pending, allowOutside })
-    : createCrop(bitmap.width, bitmap.height, outW, outH, allowOutside);
-  state.pendingCrop = null;
+  state.crop = createCrop(bitmap.width, bitmap.height, outW, outH, allowOutside);
   state.viewAuto = true;
   setStatus('');
-  // Cleared now, so a refresh during the save can't pair this crop with the previous image.
-  const previousId = state.imageId;
-  state.imageId = null;
   showImage(bitmap, (file.name || 'pasted-image').replace(/\.[^.]+$/, ''));
-  const note = await saveOpenedImage(file, previousId, token);
-  if (note && token === loadToken) setStatus(note);
 }
 
-/* ---------- Saved state ---------- */
-
-function sessionSnapshot() {
-  const { imgW, imgH, outW, outH, zoom, x, y, allowOutside } = state.crop;
-  return {
-    block: state.block,
-    mode: state.mode,
-    ratio: state.ratio,
-    targetArea: state.targetArea,
-    preset: state.preset,
-    background: state.background,
-    showGrid: $('show-grid').checked,
-    snap: $('snap-edges').checked,
-    transparent: $('transparent').checked,
-    format: $('format').value,
-    crop: { imgW, imgH, outW, outH, zoom, x, y, allowOutside },
-    view: state.viewAuto ? null : { k: state.view.k, x: state.viewCenter.x, y: state.viewCenter.y },
-    imageId: state.imageId,
-    name: state.name,
-  };
-}
-
-let saveTimer = 0;
-function saveSessionNow() {
-  clearTimeout(saveTimer);
-  saveTimer = 0;
-  // Nothing is stored until there's an image, so Clear all saved data stays cleared.
-  if (state.bitmap) writeSession(sessionSnapshot());
-}
-
-function saveSessionSoon() {
-  if (!saveTimer && state.bitmap) saveTimer = setTimeout(saveSessionNow, 150);
-}
-
-window.addEventListener('pagehide', saveSessionNow);
+/* ---------- Settings ---------- */
 
 /** Sets every setting, in the state and on the controls. */
 function applySettings(settings) {
@@ -1044,7 +953,7 @@ function applySettings(settings) {
   state.mode = settings.mode;
   state.ratio = settings.ratio;
   state.targetArea = settings.targetArea;
-  state.preset = findSizePreset(settings.preset) ? settings.preset : SIZE_PRESETS[0].id;
+  state.preset = settings.preset;
   state.background = settings.background;
   $('background').value = settings.background;
   $('show-grid').checked = settings.showGrid;
@@ -1056,80 +965,12 @@ function applySettings(settings) {
   state.crop = createCrop(1024, 1024, settings.crop.outW, settings.crop.outH, settings.crop.allowOutside);
 }
 
-function isUsableSession(saved) {
-  const crop = saved?.crop;
-  return Boolean(crop) && BLOCK_SIZES.includes(saved.block) && ['free', 'aspect', 'area', 'preset'].includes(saved.mode)
-    && [crop.imgW, crop.imgH, crop.outW, crop.outH, crop.zoom, crop.x, crop.y].every(Number.isFinite)
-    && saved.ratio > 0 && saved.targetArea > 0;
-}
-
-async function restoreSession() {
-  const token = ++loadToken;
-  const saved = readSession();
-  if (isUsableSession(saved)) {
-    applySettings(saved);
-    state.pendingCrop = saved.crop;
-    state.name = saved.name;
-    state.imageId = saved.imageId ?? null;
-    let bitmap = null;
-    try {
-      const record = saved.imageId ? await loadImage(saved.imageId) : null;
-      if (record) bitmap = await createImageBitmap(record.blob);
-    } catch {
-      bitmap = null;
-    }
-    if (token !== loadToken) {
-      // An image opened during the restore takes priority.
-      bitmap?.close();
-    } else if (bitmap) {
-      state.pendingCrop = null;
-      state.crop = normalize({ ...saved.crop, imgW: bitmap.width, imgH: bitmap.height });
-      if (saved.view) {
-        state.viewAuto = false;
-        placeView(saved.view.k, saved.view.x, saved.view.y);
-      }
-      state.restoring = false;
-      showImage(bitmap, saved.name);
-    } else {
-      state.imageId = null;
-      setStatus(`Open ${saved.name} again to continue where you left off.`);
-    }
-  }
-  state.restoring = false;
-  render();
-  try {
-    await pruneImages(state.imageId);
-  } catch {
-    // Saved data is a convenience, so failing to tidy it never gets in the way.
-  }
-  refreshStorageNote();
-}
-
-async function refreshStorageNote() {
-  const note = $('storage-note');
-  try {
-    const images = await listImages();
-    const bytes = images.reduce((total, image) => total + image.size, 0);
-    const count = images.length === 1 ? '1 image' : `${images.length} images`;
-    note.textContent = images.length
-      ? `${count} saved, ${(bytes / 1e6).toFixed(1)} MB.`
-      : 'No images saved.';
-  } catch {
-    note.textContent = "This browser isn't allowing saved images.";
-  }
-}
-
 /** Empties this tab, returning every setting to its default. */
 function startOver() {
   loadToken += 1; // Any image still loading must not appear after this.
   state.drag = null;
-  clearSession();
-  clearTimeout(saveTimer);
-  saveTimer = 0;
   state.bitmap?.close();
   state.bitmap = null;
-  state.imageId = null;
-  state.pendingCrop = null;
   state.name = 'image';
   state.viewAuto = true;
   state.view = { ox: 0, oy: 0, k: 1 };
@@ -1163,27 +1004,9 @@ function confirmOnSecondClick(button, confirmLabel, action) {
   button.addEventListener('blur', disarm);
 }
 
-confirmOnSecondClick($('start-over'), 'Confirm?', async () => {
-  const id = state.imageId;
+confirmOnSecondClick($('start-over'), 'Confirm?', () => {
   startOver();
   setStatus('Started over.');
-  try {
-    await queueStorage(() => releaseImage(id));
-  } catch {
-    // It will be removed by the age and count limits instead.
-  }
-  refreshStorageNote();
-});
-
-confirmOnSecondClick($('clear-data'), 'Click to delete everything', async () => {
-  startOver();
-  try {
-    await queueStorage(deleteAllImages);
-    setStatus('Cleared all saved data.');
-  } catch {
-    setStatus("This browser couldn't clear the saved images. Clear this site's data in its settings instead.", true);
-  }
-  refreshStorageNote();
 });
 
 function firstImage(files) {
@@ -1485,5 +1308,13 @@ buildControls();
 new ResizeObserver(() => { layout(); render(); }).observe(stage);
 applySettings(DEFAULT_SETTINGS);
 renderPanel();
-answerImageUseQueries(() => state.imageId);
-restoreSession();
+render();
+
+// Earlier versions saved the tab's settings and recent images so a refresh kept them. Remove what
+// they left behind. This can go once those saves have had time to disappear (from 2027-06).
+try {
+  sessionStorage.removeItem('block-cropper.session');
+  indexedDB.deleteDatabase('block-cropper');
+} catch {
+  // Where storage is blocked, nothing could have been saved.
+}

@@ -14,11 +14,6 @@ export const MAX_SIDE = 8192;
 export const MAX_IMAGE_SIDE = 16384;
 export const MAX_IMAGE_PIXELS = 200e6;
 
-// Limits on images saved for refreshes, which cap storage at 3 x 50 MB per address.
-export const MAX_SAVED_BYTES = 50e6;
-export const MAX_SAVED_IMAGES = 3;
-export const MAX_SAVED_AGE_MS = 24 * 60 * 60 * 1000;
-
 const EPS = 1e-6;
 const COMMON_RATIOS = [
   [1, 1], [5, 4], [4, 3], [3, 2], [16, 10], [16, 9], [2, 1], [21, 9],
@@ -465,17 +460,4 @@ export function isLosslessWebp(bytes) {
 
 export function imageIsTooLarge(width, height) {
   return Math.max(width, height) > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS;
-}
-
-/**
- * Which saved images to delete: anything past the age limit, then the oldest beyond the count
- * limit. keepId, the image this tab is using, is never picked. Records are { id, savedAt }.
- */
-export function pickImagesToDelete(records, now, keepId) {
-  const newestFirst = [...records].sort((a, b) => b.savedAt - a.savedAt);
-  const others = newestFirst.filter((r) => r.id !== keepId);
-  const room = MAX_SAVED_IMAGES - (others.length === records.length ? 0 : 1);
-  return others
-    .filter((r, index) => index >= room || now - r.savedAt > MAX_SAVED_AGE_MS)
-    .map((r) => r.id);
 }

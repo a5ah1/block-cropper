@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BLOCK_SIZES, MAX_SIDE, SIZE_PRESETS, nearestPresetSize, findSizePreset, presetSizeForEdge, createCrop, describeAspect, exactLimits, fitInside, imageIsTooLarge, isExact, isLosslessWebp,
-  moveTo, pickImagesToDelete, nearestAspectSize,
+  moveTo, nearestAspectSize,
   nearestSizeIndex, normalize, outputImageRect, resizeEdgeFree, scaleFromCorner, selectionSize,
   setExact, setOutput, setOutputHoldFraming, setZoom, showWholeImage, sizesForArea, snapPosition,
   snapToBlock,
@@ -306,31 +306,6 @@ test('image limits allow big images but refuse extreme sides and areas', () => {
   assert.equal(imageIsTooLarge(16385, 64), true);
   assert.equal(imageIsTooLarge(64, 16385), true);
   assert.equal(imageIsTooLarge(15000, 15000), true);
-});
-
-const HOUR = 60 * 60 * 1000;
-const NOW = 1000 * HOUR;
-const saved = (id, hoursAgo) => ({ id, savedAt: NOW - hoursAgo * HOUR });
-
-test('saved images under the limits are all kept', () => {
-  assert.deepEqual(pickImagesToDelete([saved('a', 1), saved('b', 2), saved('c', 3)], NOW, 'a'), []);
-});
-
-test('the oldest saved images beyond the count limit are deleted', () => {
-  const records = [saved('a', 4), saved('b', 1), saved('c', 3), saved('d', 2)];
-  assert.deepEqual(pickImagesToDelete(records, NOW, 'b'), ['a']);
-  assert.deepEqual(pickImagesToDelete(records, NOW, null), ['a']);
-});
-
-test('the image in use counts toward the limit but is never deleted, even if oldest', () => {
-  const records = [saved('a', 20), saved('b', 1), saved('c', 2), saved('d', 3)];
-  assert.deepEqual(pickImagesToDelete(records, NOW, 'a'), ['d']);
-});
-
-test('saved images past the age limit are deleted unless in use', () => {
-  const records = [saved('a', 30), saved('b', 25), saved('c', 1)];
-  assert.deepEqual(pickImagesToDelete(records, NOW, 'a'), ['b']);
-  assert.deepEqual(pickImagesToDelete(records, NOW, null), ['b', 'a']);
 });
 
 test('exact pixels hold on past-edge crops when the image is much smaller than the output', () => {

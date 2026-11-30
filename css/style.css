@@ -254,12 +254,6 @@ input[type="range"] { width: 100%; margin: 6px 0; accent-color: var(--accent); d
   background: repeating-conic-gradient(#3d3f43 0% 25%, #55575c 0% 50%) 0 0 / 16px 16px;
 }
 
-/* Saved data */
-
-.storage p { font-size: 13px; font-variant-numeric: tabular-nums; }
-.storage-detail { color: var(--muted); margin: 2px 0 8px; }
-.storage button { padding: 4px 8px; font-size: 13px; }
-
 /* A destructive button waiting for its confirming click. */
 button.armed, button.armed:hover:not(:disabled) { border-color: var(--upscale); color: var(--upscale); }
 

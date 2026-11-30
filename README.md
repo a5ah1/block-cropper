@@ -41,10 +41,7 @@ There are no dependencies and no build step.
 
 ## Your data
 
-Images are never uploaded. So a refresh doesn't lose your work, each tab keeps its settings in
-`sessionStorage`, and the browser keeps up to 3 recent image files of up to 50 MB each in IndexedDB.
-Saved images are deleted after a day, the next time the app opens. **Start over** clears the current
-tab, and **Clear all saved data** removes everything saved at that address.
+Images are never uploaded, and nothing is saved. A refresh starts fresh, and so does **Start over**.
 
 Images can be up to 16384 pixels per side and 200 megapixels.
 
