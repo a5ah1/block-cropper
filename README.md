@@ -1,7 +1,7 @@
 # Block Cropper
 
 A single-page image crop tool for AI work. Output sizes always land on a block grid
-(8, 16, 32, 64 or 128 pixels), and everything runs in the browser.
+(2, 4, 8, 16, 32, 64 or 128 pixels), and everything runs in the browser.
 
 Use it at <https://a5ah1.github.io/block-cropper/>.
 

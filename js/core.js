@@ -7,7 +7,7 @@
 //   allowOutside  whether the selection may extend past the image, padding the output
 // The selection covers outW/zoom by outH/zoom source pixels, which may be fractional.
 
-export const BLOCK_SIZES = [8, 16, 32, 64, 128];
+export const BLOCK_SIZES = [2, 4, 8, 16, 32, 64, 128];
 export const MAX_SIDE = 8192;
 
 // Limits on images coming in. Decoded images take about 4 bytes per pixel of memory.

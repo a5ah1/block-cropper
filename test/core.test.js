@@ -142,7 +142,7 @@ test('area sizes at 1 MP and 64px blocks include common SDXL buckets', () => {
 });
 
 test('area sizes are sorted, within tolerance and on the block grid', () => {
-  for (const block of [8, 16, 32, 64, 128]) {
+  for (const block of BLOCK_SIZES) {
     const sizes = sizesForArea(1024 * 1024, block);
     assert.ok(sizes.length > 0);
     sizes.forEach((s, i) => {
